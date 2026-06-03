@@ -1,0 +1,116 @@
+import arcpy
+import os
+
+# --- USER INPUTS ---
+
+master_folder = r"\\na.aecomnet.com\lfs\AMER\SanDiego-USSDG1\DCS\GIS\Projects\60736282_CVIN\02_maps\02_Report_Maps"
+
+# layer names in the maps that need to have their source layer replaced
+target_layer_names = [
+    "aquatic avoidance areas",
+    "aquatic avoidance areas (poly)",
+]
+
+# feature service layer to replace the old layer source with
+new_service_url = r"https://services5.arcgis.com/OCY4MgI6bGqUzBPm/arcgis/rest/services/CVIN_Aquatic_Avoidance_Areas/FeatureServer"
+
+# function to identify layesrs within the map
+def find_layers(layers):
+    for lyr in layers:
+        if lyr.isGroupLayer:
+            yield from find_layers(lyr.listLayers())
+        else:
+            yield lyr
+
+# function to update the source conneciton
+def update_layer_source(layer, new_url):
+    try:
+        if layer.supports("connectionProperties"):
+            old_conn = layer.connectionProperties
+            new_conn = old_conn.copy()
+
+            # --- CASE 1: Feature Service (most likely yours) ---
+            if "dataset" in new_conn:
+                new_conn["dataset"] = "0"   
+
+            # Update URL depending on structure
+            if "dataConnection" in new_conn and "url" in new_conn["dataConnection"]:
+                new_conn["dataConnection"]["url"] = new_url
+            elif "connection_info" in new_conn:
+                new_conn["connection_info"]["url"] = new_url
+
+            # Apply update
+            layer.updateConnectionProperties(old_conn, new_conn, validate=False)
+
+            return True
+
+    except Exception as e:
+        print(f"        ❌ Error updating layer: {e}")
+
+    return False
+
+# main loop to iterate through master folder, identify the relevant APRX in each subfolder, and apply the source connection change function
+for subfolder in os.listdir(master_folder):
+    subfolder_path = os.path.join(master_folder, subfolder)
+
+    if os.path.isdir(subfolder_path):
+        print(f"\n📁 Checking folder: {subfolder}")
+
+        aprx_found = False
+
+        for file in os.listdir(subfolder_path):
+            filename = file.lower()
+            if "report" in filename and "figure" in filename: # key identifier string here to specify APRX file
+
+                aprx_path = os.path.join(subfolder_path, file)
+                print(f"  ✅ Found APRX: {file}")
+                aprx_found = True
+
+                try:
+                    aprx = arcpy.mp.ArcGISProject(aprx_path)
+                except Exception as e:
+                    print(f"  ⚠️ Could not open APRX: {e}")
+                    continue
+
+                updated_any = False
+
+                # --- TARGET MAPS ---
+                for m in aprx.listMaps():
+                    print(f"    Map found: {m.name}")
+
+                    if "Figure 3" in m.name.lower(): # key identifier string to specify the map name you want to modify
+                        print(f"    ✅ Using map: {m.name}")
+
+                        # --- SEARCH ALL LAYERS (INCLUDING GROUPS) ---
+                        for lyr in find_layers(m.listLayers()):
+                            print(f"      Layer found: {lyr.name}")
+
+                            if lyr.isFeatureLayer:
+                                lyr_name = lyr.name.lower()
+
+                                # Flexible name matching
+                                if any(name in lyr_name for name in target_layer_names):
+                                    print(f"      🎯 Match found: {lyr.name}")
+
+                                    success = update_layer_source(lyr, new_service_url)
+
+                                    if success:
+                                        print("        ✅ Source updated")
+                                        updated_any = True
+                                    else:
+                                        print("        ❌ Failed to update")
+
+                # --- SAVE CHANGES ---
+                if updated_any:   
+                    try:
+                        aprx.save()
+                        print("    💾 Project saved")
+                    except Exception as e:
+                        print(f"    ⚠️ Save failed, trying saveACopy: {e}")
+                        try:
+                            aprx.saveACopy(aprx_path)
+                            print("    💾 Saved using saveACopy")
+                        except Exception as e2:
+                            print(f"    ❌ saveACopy also failed: {e2}")
+
+print("\n✅ Done.")
