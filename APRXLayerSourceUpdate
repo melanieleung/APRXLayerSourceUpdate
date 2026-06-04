@@ -9,12 +9,13 @@ master_folder = r"\\na.aecomnet.com\lfs\AMER\SanDiego-USSDG1\DCS\GIS\Projects\60
 target_layer_names = [
     "aquatic avoidance areas",
     "aquatic avoidance areas (poly)",
+    "Avoidance Areas"
 ]
 
 # feature service layer to replace the old layer source with
 new_service_url = r"https://services5.arcgis.com/OCY4MgI6bGqUzBPm/arcgis/rest/services/CVIN_Aquatic_Avoidance_Areas/FeatureServer"
 
-# function to identify layesrs within the map
+# function to identify layers within the map
 def find_layers(layers):
     for lyr in layers:
         if lyr.isGroupLayer:
@@ -57,33 +58,33 @@ for subfolder in os.listdir(master_folder):
         print(f"\n📁 Checking folder: {subfolder}")
 
         aprx_found = False
-
+        
         for file in os.listdir(subfolder_path):
             filename = file.lower()
-            if "report" in filename and "figure" in filename: # key identifier string here to specify APRX file
-
+            # Skip ATBX files
+            if filename.endswith(".atbx"):
+                continue
+                
+            # Now apply your name filter
+            if "report" in filename and "figure" in filename: # filters down APRX name to look for in the subfolders
+                print(f"  ✅ Candidate file: {file}")
                 aprx_path = os.path.join(subfolder_path, file)
-                print(f"  ✅ Found APRX: {file}")
-                aprx_found = True
-
+                
                 try:
                     aprx = arcpy.mp.ArcGISProject(aprx_path)
-                except Exception as e:
-                    print(f"  ⚠️ Could not open APRX: {e}")
+                    print(f"  ✅ Opened as APRX: {file}")
+                except Exception:
+                    print(f"  ⚠️ Not a valid APRX: {file}")
                     continue
-
-                updated_any = False
 
                 # --- TARGET MAPS ---
                 for m in aprx.listMaps():
-                    print(f"    Map found: {m.name}")
 
-                    if "Figure 3" in m.name.lower(): # key identifier string to specify the map name you want to modify
+                    if "figure 3" in m.name.lower(): # filters down map within the APRX file to apply layer source changes to
                         print(f"    ✅ Using map: {m.name}")
 
                         # --- SEARCH ALL LAYERS (INCLUDING GROUPS) ---
                         for lyr in find_layers(m.listLayers()):
-                            print(f"      Layer found: {lyr.name}")
 
                             if lyr.isFeatureLayer:
                                 lyr_name = lyr.name.lower()
@@ -99,7 +100,6 @@ for subfolder in os.listdir(master_folder):
                                         updated_any = True
                                     else:
                                         print("        ❌ Failed to update")
-
                 # --- SAVE CHANGES ---
                 if updated_any:   
                     try:
