@@ -3,17 +3,15 @@ import os
 
 # --- USER INPUTS ---
 
-master_folder = r"\\na.aecomnet.com\lfs\AMER\SanDiego-USSDG1\DCS\GIS\Projects\60736282_CVIN\02_maps\02_Report_Maps"
+master_folder = r"\\na.aecomnet.com\lfs\AMER\SanDiego-USSDG1\DCS\GIS\Projects\60736282_CVIN\02_maps\01_Analysis_and_Data_Development\KMZ Export"
 
 # layer names in the maps that need to have their source layer replaced
 target_layer_names = [
-    "aquatic avoidance areas",
-    "aquatic avoidance areas (poly)",
-    "Avoidance Areas"
+    "Segment XX"
 ]
 
 # feature service layer to replace the old layer source with
-new_service_url = r"https://services5.arcgis.com/OCY4MgI6bGqUzBPm/arcgis/rest/services/CVIN_Aquatic_Avoidance_Areas/FeatureServer"
+new_service_url = r"https://services5.arcgis.com/OCY4MgI6bGqUzBPm/arcgis/rest/services/AGOL_Upload___SubSegments_Components_APE_ESA/FeatureServer"
 
 # function to identify layers within the map
 def find_layers(layers):
@@ -30,9 +28,8 @@ def update_layer_source(layer, new_url):
             old_conn = layer.connectionProperties
             new_conn = old_conn.copy()
 
-            # --- CASE 1: Feature Service (most likely yours) ---
             if "dataset" in new_conn:
-                new_conn["dataset"] = "0"   
+                new_conn["dataset"] = "6" ## specifies which dataset within your feature service (index)  
 
             # Update URL depending on structure
             if "dataConnection" in new_conn and "url" in new_conn["dataConnection"]:
@@ -56,17 +53,17 @@ for subfolder in os.listdir(master_folder):
 
     if os.path.isdir(subfolder_path):
         print(f"\n📁 Checking folder: {subfolder}")
-
         aprx_found = False
         
         for file in os.listdir(subfolder_path):
             filename = file.lower()
+            
             # Skip ATBX files
             if filename.endswith(".atbx"):
                 continue
                 
             # Now apply your name filter
-            if "report" in filename and "figure" in filename: # filters down APRX name to look for in the subfolders
+            if "prep.aprx" in filename: ## filters down APRX name to look for in the subfolders
                 print(f"  ✅ Candidate file: {file}")
                 aprx_path = os.path.join(subfolder_path, file)
                 
@@ -80,14 +77,15 @@ for subfolder in os.listdir(master_folder):
                 # --- TARGET MAPS ---
                 for m in aprx.listMaps():
 
-                    if "figure 3" in m.name.lower(): # filters down map within the APRX file to apply layer source changes to
+                    updated_any = False 
+                    if "Template" in m.name: ## filters down map within the APRX file to apply layer source changes to
                         print(f"    ✅ Using map: {m.name}")
 
                         # --- SEARCH ALL LAYERS (INCLUDING GROUPS) ---
                         for lyr in find_layers(m.listLayers()):
 
                             if lyr.isFeatureLayer:
-                                lyr_name = lyr.name.lower()
+                                lyr_name = lyr.name
 
                                 # Flexible name matching
                                 if any(name in lyr_name for name in target_layer_names):
@@ -98,10 +96,12 @@ for subfolder in os.listdir(master_folder):
                                     if success:
                                         print("        ✅ Source updated")
                                         updated_any = True
+                                        aprx.save()
+                                        print("    💾 Project saved")
                                     else:
                                         print("        ❌ Failed to update")
-                # --- SAVE CHANGES ---
-                if updated_any:   
+                # --- SAVE CHANGES --- this section of the code isn't really working, which is why i include aprx.save() above in the last if statement
+                if updated_any == True:   
                     try:
                         aprx.save()
                         print("    💾 Project saved")
